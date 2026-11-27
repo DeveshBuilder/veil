@@ -73,10 +73,18 @@ export const FaqSection: React.FC = () => {
                 id={panelId}
                 role="region"
                 aria-labelledby={btnId}
-                hidden={!isOpen}
-                className="border-t border-white/8 px-5 py-4 text-sm leading-relaxed text-[#94A3B8] sm:px-6"
+                aria-hidden={!isOpen}
+                className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+                  isOpen
+                    ? 'grid-rows-[1fr] opacity-100'
+                    : 'grid-rows-[0fr] opacity-0'
+                }`}
               >
-                {item.a}
+                <div className="overflow-hidden">
+                  <div className="border-t border-white/8 px-5 py-4 text-sm leading-relaxed text-[#94A3B8] sm:px-6">
+                    {item.a}
+                  </div>
+                </div>
               </div>
             </SpotlightCard>
           );

@@ -104,3 +104,46 @@ test('5 MB throughput benchmark completes well under budget (< 50 ms per MB targ
     `Expected fast processing, took ${res.audit.processingMs} ms`
   );
 });
+
+test('Consistent pseudonymization normalizes Indian phone variants to one token', () => {
+  const input = 'a=+91 9876543210 b=9876543210 c=098765-43210';
+  const res = redactText(input, opts({ globalMode: 'pseudonym' }));
+  assert.equal(res.sanitizedText, 'a=PHONE_01 b=PHONE_01 c=PHONE_01');
+  assert.equal(res.keyMap.length, 1);
+});
+
+test('CSV with multiline quoted fields preserves delimiters and newlines', () => {
+  const csv = 'id,bio,pan\n1,"Line one\nContact: alice@example.com",ABCPK7842M\n';
+  const res = redactText(csv, opts({ globalMode: 'full' }));
+  assert.equal(
+    res.sanitizedText,
+    'id,bio,pan\n1,"Line one\nContact: [REDACTED_EMAIL]",[REDACTED_PAN]\n'
+  );
+});
+
+test('Disabling all entity types leaves input unchanged with 0 detections', () => {
+  const input = 'Email alice@example.com Card 4111-1111-1111-1111 IP 192.168.1.1';
+  const res = redactText(
+    input,
+    opts({
+      enabledTypes: {
+        email: false,
+        phone: false,
+        ip: false,
+        card: false,
+        pan: false,
+        aadhaar: false,
+      },
+    })
+  );
+  assert.equal(res.sanitizedText, input);
+  assert.equal(res.audit.totalEntities, 0);
+});
+
+test('Input containing only false positives remains untouched and records rejections', () => {
+  const input = 'card=1234 5678 9012 3456 ip=192.168.1.999 aadhaar=0123 4567 8901 pan=ABCDE1234F';
+  const res = redactText(input, opts());
+  assert.equal(res.sanitizedText, input);
+  assert.equal(res.audit.totalEntities, 0);
+  assert.equal(res.audit.totalRejected, 4);
+});

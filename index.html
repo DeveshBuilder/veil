@@ -3,10 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050507" />
     <meta
       name="description"
       content="Veil detects and redacts emails, phone numbers, credit cards, PAN, Aadhaar, and IPs entirely in your browser. Zero uploads. Zero trust required."
     />
+    <meta property="og:title" content="Veil — Client-Side PII Redaction Platform" />
+    <meta
+      property="og:description"
+      content="Redact sensitive data before it ever leaves your browser. Luhn and Verhoeff validated. 100% free and offline-safe."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Veil — Client-Side PII Redaction Platform" />
+    <meta
+      name="twitter:description"
+      content="Zero-upload browser PII redactor for emails, phones, cards, PAN, Aadhaar, and IPs."
+    />
+    <link rel="canonical" href="https://deveshbuilder.github.io/veil/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Veil — Client-Side PII Redaction Platform</title>
     <link
       rel="icon"
@@ -19,6 +34,21 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Veil",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Web Browser",
+        "description": "Client-side PII detection and redaction platform with Luhn and Verhoeff checksum validation. Runs 100% locally with zero uploads.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body class="bg-[#050507] text-[#F8FAFC] antialiased selection:bg-[#22D3EE]/25 selection:text-[#F8FAFC]">
     <div id="root"></div>

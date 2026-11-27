@@ -40,7 +40,6 @@ import { SAMPLE_NOISY_DATA } from '../engine/sampleData.ts';
 import { runSelfTests, SelfTestCase } from '../engine/selfTests.ts';
 import type {
   CategoryModeOverride,
-  DetectedEntity,
   EntityType,
   RedactionMode,
   RedactionOptions,
@@ -52,138 +51,17 @@ import {
   ENTITY_META,
   ENTITY_ORDER,
 } from '../engine/types.ts';
+import {
+  buildOriginalSegments,
+  buildSanitizedSegments,
+  downloadBlob,
+  formatBytes,
+  getExtensionFromFileName,
+} from '../utils/redactionUtils.ts';
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const LARGE_PREVIEW_CHAR_THRESHOLD = 140_000;
 const PREVIEW_WINDOW_LINES = 350;
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function downloadBlob(content: string, filename: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-function getExtensionFromFileName(name: string): 'txt' | 'csv' | 'log' | 'json' {
-  const lower = name.toLowerCase();
-  if (lower.endsWith('.csv')) return 'csv';
-  if (lower.endsWith('.log')) return 'log';
-  if (lower.endsWith('.json')) return 'json';
-  return 'txt';
-}
-
-interface HighlightSegment {
-  key: string;
-  text: string;
-  entity?: DetectedEntity;
-}
-
-function buildOriginalSegments(
-  sliceText: string,
-  sliceStartOffset: number,
-  entities: DetectedEntity[]
-): HighlightSegment[] {
-  const sliceEndOffset = sliceStartOffset + sliceText.length;
-  const segments: HighlightSegment[] = [];
-  let cursor = sliceStartOffset;
-
-  for (const ent of entities) {
-    if (ent.end <= sliceStartOffset) continue;
-    if (ent.start >= sliceEndOffset) break;
-
-    const clampedStart = Math.max(ent.start, sliceStartOffset);
-    const clampedEnd = Math.min(ent.end, sliceEndOffset);
-
-    if (clampedStart > cursor) {
-      segments.push({
-        key: `p-${cursor}`,
-        text: sliceText.slice(
-          cursor - sliceStartOffset,
-          clampedStart - sliceStartOffset
-        ),
-      });
-    }
-
-    segments.push({
-      key: `e-${ent.id}`,
-      text: sliceText.slice(
-        clampedStart - sliceStartOffset,
-        clampedEnd - sliceStartOffset
-      ),
-      entity: ent,
-    });
-    cursor = clampedEnd;
-  }
-
-  if (cursor < sliceEndOffset) {
-    segments.push({
-      key: `p-end-${cursor}`,
-      text: sliceText.slice(cursor - sliceStartOffset),
-    });
-  }
-
-  return segments;
-}
-
-function buildSanitizedSegments(
-  sourceText: string,
-  sliceStartOffset: number,
-  sliceEndOffset: number,
-  entities: DetectedEntity[]
-): Array<{
-  key: string;
-  text: string;
-  entity?: DetectedEntity;
-}> {
-  const segments: Array<{
-    key: string;
-    text: string;
-    entity?: DetectedEntity;
-  }> = [];
-  let cursor = sliceStartOffset;
-
-  for (const ent of entities) {
-    if (ent.end <= sliceStartOffset) continue;
-    if (ent.start >= sliceEndOffset) break;
-
-    const clampedStart = Math.max(ent.start, sliceStartOffset);
-    const clampedEnd = Math.min(ent.end, sliceEndOffset);
-
-    if (clampedStart > cursor) {
-      segments.push({
-        key: `sp-${cursor}`,
-        text: sourceText.slice(cursor, clampedStart),
-      });
-    }
-
-    segments.push({
-      key: `se-${ent.id}`,
-      text: ent.replacement,
-      entity: ent,
-    });
-    cursor = clampedEnd;
-  }
-
-  if (cursor < sliceEndOffset) {
-    segments.push({
-      key: `sp-end-${cursor}`,
-      text: sourceText.slice(cursor, sliceEndOffset),
-    });
-  }
-
-  return segments;
-}
 
 export const RedactionTool: React.FC = () => {
   const [inputText, setInputText] = useState<string>(SAMPLE_NOISY_DATA);
@@ -205,6 +83,7 @@ export const RedactionTool: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [copiedOutput, setCopiedOutput] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [syncScroll, setSyncScroll] = useState(true);
   const [showOverrides, setShowOverrides] = useState(false);
   const [showKeyMap, setShowKeyMap] = useState(false);
@@ -478,11 +357,19 @@ export const RedactionTool: React.FC = () => {
     setPreviewPage(0);
   };
 
+  const triggerToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 2400);
+  }, []);
+
   const handleCopyOutput = async () => {
     if (!result.sanitizedText) return;
     try {
       await navigator.clipboard.writeText(result.sanitizedText);
       setCopiedOutput(true);
+      triggerToast('Sanitized output copied to clipboard');
       window.setTimeout(() => setCopiedOutput(false), 1800);
     } catch {
       setErrorMsg('Clipboard access was blocked by the browser.');
@@ -500,16 +387,15 @@ export const RedactionTool: React.FC = () => {
       log: 'text/plain;charset=utf-8',
       json: 'application/json;charset=utf-8',
     };
-    downloadBlob(
-      result.sanitizedText,
-      `${baseName}.${format}`,
-      mimeMap[format]
-    );
+    const fileName = `${baseName}.${format}`;
+    downloadBlob(result.sanitizedText, fileName, mimeMap[format]);
+    triggerToast(`Exported ${fileName} locally`);
   };
 
   const handleExportAuditLog = () => {
     const json = buildAuditLogJSON(result.audit, options);
     downloadBlob(json, 'audit_log.json', 'application/json;charset=utf-8');
+    triggerToast('Exported privacy-safe audit_log.json');
   };
 
   const handleToggleEntity = (type: EntityType) => {
@@ -629,13 +515,26 @@ export const RedactionTool: React.FC = () => {
               {inputText.length.toLocaleString()} chars ·{' '}
               {result.audit.lineCount.toLocaleString()} lines
             </span>
-            <span
-              className={
-                sizePct > 85 ? 'text-[#FBBF24]' : 'text-[#F8FAFC]'
-              }
-            >
-              {formatBytes(inputBytes)} / 5.00 MB
-            </span>
+            <div className="flex items-center gap-2">
+              <span
+                className={
+                  sizePct > 85 ? 'text-[#FBBF24]' : 'text-[#F8FAFC]'
+                }
+              >
+                {formatBytes(inputBytes)} / 5.00 MB
+              </span>
+              <div
+                className="h-1.5 w-16 overflow-hidden rounded-full bg-white/10"
+                aria-hidden="true"
+              >
+                <div
+                  className={`h-full transition-all duration-200 ${
+                    sizePct > 85 ? 'bg-[#FBBF24]' : 'bg-[#22D3EE]'
+                  }`}
+                  style={{ width: `${Math.max(2, sizePct)}%` }}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1253,7 +1152,7 @@ export const RedactionTool: React.FC = () => {
         >
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             {/* Audit Metrics */}
-            <div className="space-y-3">
+            <div className="space-y-3" aria-live="polite">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <div>
                   <span className="font-mono text-[11px] uppercase text-[#94A3B8]">
@@ -1426,6 +1325,18 @@ export const RedactionTool: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Lightweight local feedback toast */}
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#10B981]/40 bg-[#12151E]/95 px-4 py-2 font-mono text-xs text-[#F8FAFC] shadow-[0_0_20px_rgba(16,185,129,0.2)] backdrop-blur-md"
+        >
+          <CheckCircle2 size={14} className="text-[#10B981]" aria-hidden="true" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </section>
   );
 };

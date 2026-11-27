@@ -146,5 +146,39 @@ export function runSelfTests(): SelfTestCase[] {
     'Quotes, commas, newlines preserved; audit JSON clean'
   );
 
+  // 9. Aadhaar & phone partial masking
+  const spacedAadhaar = `${validAadhaar.slice(0, 4)} ${validAadhaar.slice(4, 8)} ${validAadhaar.slice(8)}`;
+  const aadhaarLast4 = validAadhaar.slice(8);
+  check(
+    'Aadhaar & phone partial masking preserve last 4 digits and country code',
+    formatPartialMask('aadhaar', spacedAadhaar) === `XXXX XXXX ${aadhaarLast4}` &&
+      formatPartialMask('phone', '+91 9876543210') === '+91 XXXXXX3210',
+    'Aadhaar and +91 phone partial masks match expected formats'
+  );
+
+  // 10. IPv6 detection & partial masking
+  const ipv6Res = redactText(
+    'Host fe80::1ff:fe23:4567:890a connected',
+    makeOptions({ globalMode: 'partial' })
+  );
+  check(
+    'IPv6 is detected and partially masked',
+    ipv6Res.audit.countsByType.ip === 1 &&
+      ipv6Res.sanitizedText === 'Host fe80:1ff:XXXX:XXXX connected',
+    `IPv6 partial output=${ipv6Res.sanitizedText}`
+  );
+
+  // 11. Empty & whitespace-only input handling
+  const emptyRes = redactText('', makeOptions());
+  const wsRes = redactText('   \n\t  ', makeOptions());
+  check(
+    'Empty and whitespace-only inputs return clean zero-entity results',
+    emptyRes.sanitizedText === '' &&
+      emptyRes.audit.totalEntities === 0 &&
+      wsRes.sanitizedText === '   \n\t  ' &&
+      wsRes.audit.totalEntities === 0,
+    'Zero entities and exact input preservation on empty/whitespace'
+  );
+
   return results;
 }

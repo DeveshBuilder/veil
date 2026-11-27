@@ -131,9 +131,11 @@ export const Hero: React.FC = () => {
           {/* Window chrome */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
-              <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
-              <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+              <div className="flex items-center gap-2" aria-hidden="true">
+                <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+                <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+                <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
+              </div>
               <span className="ml-2 inline-flex items-center gap-1.5 font-mono text-xs text-[#94A3B8]">
                 <Terminal size={13} className="text-[#22D3EE]" aria-hidden="true" />
                 veil-engine.worker.ts — live preview
@@ -142,12 +144,15 @@ export const Hero: React.FC = () => {
 
             <div className="flex items-center gap-2">
               <div
-                role="group"
+                role="tablist"
                 aria-label="Preview state toggle"
                 className="inline-flex rounded-full border border-white/10 bg-[#0B0D12]/80 p-0.5 text-xs"
               >
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={phase === 'raw'}
+                  aria-controls="hero-preview-panel"
                   onClick={() => {
                     setPaused(true);
                     setPhase('raw');
@@ -162,6 +167,9 @@ export const Hero: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={phase === 'redacted'}
+                  aria-controls="hero-preview-panel"
                   onClick={() => {
                     setPaused(true);
                     setPhase('redacted');
@@ -188,7 +196,11 @@ export const Hero: React.FC = () => {
           </div>
 
           {/* Animated code/log line */}
-          <div className="rounded-xl border border-white/8 bg-[#050507]/80 p-4 font-mono text-xs leading-7 sm:p-5 sm:text-sm sm:leading-8">
+          <div
+            id="hero-preview-panel"
+            role="tabpanel"
+            className="rounded-xl border border-white/8 bg-[#050507]/80 p-4 font-mono text-xs leading-7 sm:p-5 sm:text-sm sm:leading-8"
+          >
             <div className="mb-2 flex items-center justify-between text-[11px] uppercase tracking-wider text-[#94A3B8]">
               <span>
                 {phase === 'raw'
